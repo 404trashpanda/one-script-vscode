@@ -47,6 +47,8 @@ bash ~/Downloads/setup-workspace-mac.sh
 A window asks for your languages, then a summary shows the sizes; nothing is installed until you confirm. The install
 takes 10 minutes to over an hour (LaTeX is the big one), and the last window says which languages work. Then start
 **VS Launcher** from the app menu, Start menu or Spotlight, pick a workspace and sign in to Claude Code in its panel.
+When Claude Code asks "Trust this folder in Claude Code?", choose **Trust folder**: otherwise it ignores the
+workspace's rules (`CLAUDE.md`).
 
 **Bypass mode:** by default Claude Code edits files and runs commands without asking for permission first. To make
 it ask, choose that in the setup's window or add `--no-bypass` (`-NoBypass` on Windows). Later: the VS Code setting
@@ -76,8 +78,9 @@ Code/                      in Documents on Linux, in your home folder on Windows
 
 It installs programs with apt (switching on Ubuntu's `universe` source if needed), winget or Homebrew. It adds the
 VS Code profiles (your existing settings are backed up and your default profile stays as it is), the launcher, three
-Claude Code skills and PATH entries where needed, and marks the Workspace folder as trusted in VS Code. It sends
-nothing about you.
+Claude Code skills and PATH entries where needed, and marks the Workspace folder as trusted in VS Code. The new
+profiles have a tidier layout: no minimap, breadcrumbs, sticky scroll or Welcome tab, and the side bar's icons sit on
+top of it. It sends nothing about you.
 
 ## More
 

@@ -25,7 +25,7 @@ export NODE_NO_WARNINGS=1     # VS Code's command line prints deprecation warnin
 # Homebrew's bash 5.2+ would treat "&" in ${x//@ROOT@/$ROOT} as "the match" (not in bash 3.2).
 shopt -u patsub_replacement 2>/dev/null || true
 
-SCRIPT_VERSION=1.0
+SCRIPT_VERSION=1.1
 
 # Where the published script can be downloaded. Started as a pasted one-liner (curl | bash) there is
 # no file to copy into setup_manager/scripts/, so it is downloaded from here instead. Set when publishing.
@@ -52,7 +52,7 @@ TEX_PACKAGES="latexmk collection-latexrecommended collection-fontsrecommended"
 PY_PACKAGES="numpy pandas matplotlib ipykernel"
 SETUP_MANAGER_NAME="Setup Manager"
 SETUP_MANAGER_RGB="40 40 40"
-COMMON_SETTINGS='"files.eol": "\n", "files.insertFinalNewline": true, "chat.disableAIFeatures": true, "code-runner.runInTerminal": true, "code-runner.saveFileBeforeRun": true, "code-runner.fileDirectoryAsCwd": true, "code-runner.ignoreSelection": true, "python.terminal.executeInFileDir": true, "code-runner.executorMap": {"python": "\"$pythonPath\" -u $fullFileName"}'
+COMMON_SETTINGS='"files.eol": "\n", "files.insertFinalNewline": true, "chat.disableAIFeatures": true, "code-runner.runInTerminal": true, "code-runner.saveFileBeforeRun": true, "code-runner.fileDirectoryAsCwd": true, "code-runner.ignoreSelection": true, "python.terminal.executeInFileDir": true, "code-runner.executorMap": {"python": "\"$pythonPath\" -u $fullFileName"}, "editor.minimap.enabled": false, "breadcrumbs.enabled": false, "editor.stickyScroll.enabled": false, "workbench.startupEditor": "none", "workbench.activityBar.location": "top"'
 BYPASS_SETTINGS='"claudeCode.allowDangerouslySkipPermissions": true, "claudeCode.initialPermissionMode": "bypassPermissions"'
 
 usage() {
@@ -460,7 +460,7 @@ Loaded by Claude Code in every folder below this one (each workspace adds its ow
 - Faithful transfer: when asked to copy, transcribe or reformat, preserve the source.
 - Plan non-trivial work as a todo list and work through it one item at a time.
 - Re-read your result critically before calling it done.
-- You have no memory between sessions: write what must persist into a file.
+- Every file you create goes inside `Workspace/`, in the workspace it belongs to; the session's scratchpad is only for temporary files.
 
 ## Issue journal and log
 
@@ -1437,7 +1437,7 @@ Turns raw `/log` notes into a few durable rules. Nothing changes before the user
 2. **Read `<workspace>/.claude/friction.md`.** No entries: say there is nothing to distill and stop.
 3. **Read the existing rules:** `<workspace>/CLAUDE.md` and the shared `@ROOT@/Workspace/CLAUDE.md`.
 4. **Group the entries by theme.** A single entry that isn't a pattern gets no rule.
-5. **Draft one rule per theme:** one clear sentence, plus one verbatim quote from the journal as anchor, and where it goes (this workspace's `CLAUDE.md`, or the shared one if the theme recurs across workspaces). Prefer sharpening an existing rule to adding a new one; rules files stay short.
+5. **Draft one rule per theme:** one line, the instruction only (no reason, quote or example), and where it goes (this workspace's `CLAUDE.md`, or the shared one if the theme recurs across workspaces). Show one verbatim quote from the journal next to it in the proposal, never in the rule. Prefer sharpening an existing rule to adding a new one; rules files stay short.
 6. **Present all proposals in one response; apply nothing yet.** The user answers e.g. `apply 1, 3`, `apply all`, `skip 2`, or with edits.
 7. **Apply the approved rules** with precise edits.
 8. **Archive:** move the processed entries verbatim from `friction.md` to `friction.archive.md`.
