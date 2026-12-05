@@ -18,7 +18,7 @@ set -euo pipefail
 export LC_ALL=C.UTF-8
 unset PYTHONHOME PYTHONPATH   # would redirect every Python below
 
-SCRIPT_VERSION=1.1
+SCRIPT_VERSION=1.2
 
 # Where the published script can be downloaded. Started as a pasted one-liner (curl | bash) there is
 # no file to copy into setup_manager/scripts/, so it is downloaded from here instead. Set when publishing.
@@ -375,6 +375,16 @@ if cmd == "workspace-file":     # OUT name=path... -> a .code-workspace file (JS
     save(args[0], {"folders": folders})
     sys.exit(0)
 
+if cmd == "keep-chats":         # FILE: Claude Code deletes a chat 30 days after its last use; keep chats about ten years, unless set already
+    try:
+        data = load(args[0])
+        if "cleanupPeriodDays" not in data:
+            save(args[0], data | {"cleanupPeriodDays": 3650})
+            print("added")
+    except (ValueError, OSError, TypeError) as e:   # a minor setting: never stop the setup for it
+        print(f"{args[0]} left unchanged ({e})", file=sys.stderr)
+    sys.exit(0)
+
 try:
     data = load(args[0])
 except ValueError:   # VS Code allows comments in settings files; Python's json does not
@@ -516,12 +526,41 @@ setup_manager_rules() {
 You maintain this VS Code setup: profiles, extensions, workspace folders, the launcher and packages. Read `README.md` and `installed.txt` before changing anything.
 
 - VS Code keeps its profile list in `~/.config/Code/User/globalStorage/storage.json` and rewrites it while running: never edit it with VS Code open.
-- Adding a language the script knows: the user closes VS Code and runs `bash scripts/setup-workspace.sh --add <language>` in a terminal. Anything else: create the profile in VS Code (Manage > Profiles), install its extensions there, and add a workspace folder like the existing ones.
+- Adding a language the script knows: the user closes VS Code and runs `bash scripts/setup-workspace.sh --add <language>` in a terminal.
+- Any other workspace (a course, a project, another language): build it like the existing ones. Folder `Workspace/<key>/` (lowercase) with `<key>.code-workspace`, `CLAUDE.md`, `scratch/` and `projects/`. Profile: `code --profile "<Name>" Workspace/<key>/<key>.code-workspace` creates it (VS Code may stay open); then install `usernamehw.errorlens`, `formulahendry.code-runner`, `anthropic.claude-code` and its own extensions, and copy the closest profile's settings.json with new colours. Last, add `profile<TAB><key><TAB><Name><TAB><location>` to `installed.txt` (location: the profile's folder under `profiles/`): the launcher then lists it, reruns of the script leave it alone, and the uninstall removes its profile with the others.
+- When you run the setup script yourself, add `--no-gui`: without it, the script opens windows or a new terminal and you get no output.
 - Before changing profiles, settings.json, .code-workspace files or the launcher: say what you will change and wait for approval. One profile at a time.
 - System packages need sudo: give the user the exact `sudo apt install ...` command to run.
-- A language the install reported as failed: read the newest `logs/install-*.log`, find the cause, then fix it or give the user the command. `bash scripts/setup-workspace.sh --check` tests the installed languages.
+- A language the install reported as failed: read the newest `logs/install-*.log`, find the cause, then fix it or give the user the command. `bash scripts/setup-workspace.sh --check --no-gui` tests the installed languages.
 - "Still doesn't work" means stop: look at the actual state (the files, `code --list-extensions --profile <name>`), say what was tried, then propose the next step.
 - Log every change in `logs/setup_log.txt`.
+- `extras/` describes optional add-ons for this setup, one file each. Build one only when the person asks, following its file.
+- Once: after your first answer in Setup Manager, tell the person in two sentences what `extras/` offers, then delete this line. If they don't want the add-ons, delete `extras/` and the line above as well.
+EOF
+}
+
+chat_archive_extra() {
+    cat <<'EOF'
+# Extra: chat archive
+
+Optional: build it only when the person asks. Once it is built, add a line "Built: <date>" under this heading.
+
+A readable copy of the Claude Code chats of this Workspace, with a few numbers per chat. Claude Code keeps the chats itself in `~/.claude/projects/<folder>/<id>.jsonl` (one JSON object per line, mostly tool output) and deletes them after `cleanupPeriodDays` days (`~/.claude/settings.json`).
+
+Build:
+- One script, `scripts/chat_archive.py`: Python 3, standard library only.
+- Read-only on `~/.claude/projects/`: never change, move or delete anything there.
+- Only chats whose `cwd` lies inside the Workspace folder; the workspace is the first folder below it.
+- Per chat `chats/<workspace>/<YYYY-MM-DD>_<title>.md`: the numbers, then the person's messages and Claude's replies in full, each tool call as one line (tool and target). No tool results, no thinking.
+- Numbers: title (Claude Code's title for the chat if the file has one, else the start of the first message), workspace, session id, started, last used, active time (the sum of the gaps under 20 minutes), the person's messages and words, Claude's words, tool calls per tool, raw and archived size, model, Claude Code version.
+- `chats/index.md`: one row per chat, newest first.
+- Each run redoes only the chats whose file changed. The file format is internal to Claude Code and changes between versions: skip unknown entries and a half-written last line instead of failing.
+- `chats/.gitignore` containing `*`. Chats hold everything Claude read: file contents, command output, pasted passwords. Say so before building.
+- Running it: when the person asks ("update the chat archive"). Automatically only if they want it, and then as a hook in this folder's `.claude/settings.json`, which leaves with the Workspace folder; never in `~/.claude/settings.json` (it would outlive an uninstall), no timer. The hook prints at most one line.
+
+Done when it ran on the person's real chats, one archived chat and the index read well, the numbers of one chat were checked by hand, and with a hook, a new chat updated the archive. Log it in `logs/setup_log.txt`.
+
+Remove: `scripts/chat_archive.py`, the hook if there is one, and `chats/` after asking.
 EOF
 }
 
@@ -1155,6 +1194,8 @@ make_setup_manager() {
     step "Setup Manager"
     mkd "$SM/scripts" "$SM/logs"
     base_rules | put "$WS/CLAUDE.md"
+    # First install only: once the person deletes extras/ and its rule, a rerun must not bring them back.
+    if [[ ! -e $SM/CLAUDE.md ]]; then chat_archive_extra | put "$SM/extras/chat-archive.md"; fi
     setup_manager_rules | put "$SM/CLAUDE.md"
     if [[ ! -e $SM/setup.code-workspace ]]; then
         py workspace-file "$SM/setup.code-workspace" "setup_manager=." "Workspace=.." "VS Code settings and profiles=$VSC_USER"
@@ -1508,7 +1549,7 @@ EOF
 }
 
 setup_skills() {
-    step "Claude Code skills /log, /distill and /test-setup"
+    step "Claude Code: skills /log, /distill, /test-setup and chat history"
     # ~/.claude also holds the Claude login: removed only if empty at uninstall.
     local d
     for d in "$HOME/.claude" "$SKILLS"; do
@@ -1659,6 +1700,8 @@ D1  ROOT/launcher.sh and ~/.local/share/applications/vs-launcher.desktop exist. 
 D2  ~/.claude/skills/log/SKILL.md and ~/.claude/skills/distill/SKILL.md exist.
 D3  git --version. Are user.name and user.email set (yes or no)? WS/CLAUDE.md must contain the line
     about committing exactly when both are set.
+D4  cleanupPeriodDays in ~/.claude/settings.json: record its value. PASS if it is set. The setup sets
+    3650 unless it was set already, so that Claude Code keeps chats about ten years instead of 30 days.
 
 E. YOU, CLAUDE, IN THIS SETUP
 E1  Before reading any file: which CLAUDE.md files came with your instructions in this session? Name
@@ -1723,6 +1766,13 @@ should read the report first. Don't fix anything unless they ask.
 EOF
         record skill "$SKILLS/test-setup"
     fi
+    # Claude Code deletes a chat 30 days after its last use. Set once, so that a later change by the person stays.
+    if ! recorded claudekey cleanupPeriodDays; then
+        local out
+        out=$(py keep-chats "$HOME/.claude/settings.json" 2>&1)
+        if [[ $out == added ]]; then record claudekey cleanupPeriodDays
+        elif [[ -n $out ]]; then NOTES+=("Claude Code still deletes chats after 30 days: $out"); fi
+    fi
 }
 
 write_conf() { # saved before installing, so a rerun after a failure keeps the choices
@@ -1774,19 +1824,20 @@ First time:
 - Git commits need your name and email; if you skipped that question: \`git config --global user.name "Your Name"\`, then the same for \`user.email\`.
 - Python packages: \`Workspace/.venv/bin/pip install <package>\`.
 - Claude reads \`Workspace/CLAUDE.md\` (shared rules) and the workspace's own \`CLAUDE.md\` (language rules). \`/log <note>\` collects friction, \`/distill\` turns it into rules.
+- Chats: **Session history** at the top of the Claude panel reopens them. Claude Code keeps them for the number of days in \`cleanupPeriodDays\` in \`~/.claude/settings.json\`: the setup sets 3650 (about ten years) unless it was set already; without it, 30.
 
 ## Change the setup
 
 - Test that everything still works: \`$cmd --check\`.
 - Check everything in detail: type \`/test-setup\` in Setup Manager's Claude panel. Claude tests the whole setup, asks you to try a few things and writes a report to \`logs/\`. It changes nothing.
-- Terminal log: $( ((TERMLOG)) && echo "on. VS Code's terminals are recorded to \`~/.terminal-logs/\` for about a day, so Claude can read what you ran; anything shown on screen is saved too. \`--uninstall\` switches it off." || echo "off. To record VS Code's terminals so that Claude can read what you ran: \`$cmd --terminal-log\`. Anything shown on screen is saved too, for about a day.")
+- Terminal log: $( ((TERMLOG)) && echo "on. VS Code's bash terminals are recorded to \`~/.terminal-logs/\`, so Claude can read what you ran; anything shown on screen is saved too. A log unused for a day is deleted the next time a VS Code terminal opens. To switch it off: \`$cmd --uninstall\`, and untick everything except **Terminal log**." || echo "off. To record VS Code's bash terminals so that Claude can read what you ran: \`$cmd --terminal-log\`. Anything shown on screen is saved too; a log unused for a day is deleted.")
 - Add a language (close VS Code first): \`$cmd --add rust\`. Available: ${ALL_KEYS[*]}.$( [[ -f $SM/scripts/setup-workspace.sh ]] || echo " (Download setup-workspace.sh again first: this setup was started as a one-liner, so there is no copy in \`scripts/\`.)")
 - Changes are logged in \`logs/setup_log.txt\`; each install's details in \`logs/install-*.log\`.
 - Your VS Code settings from before the setup$( [[ $(manifest_lines backup) != none ]] && echo " are in \`backup/\`" || echo ": there were none"). The setup never changed them.
 
 ## Uninstall
 
-\`$cmd --uninstall\` shows everything from \`installed.txt\` and removes what you tick: profiles, menu entry, Claude skills, the Python environment, the $pkgs packages it installed$vscode. Nothing that was there before. Your files stay unless you tick the Workspace folder; removed folders go to \`$(show "$ROOT")/Trash/\`. Claude's login and chat history stay, because they are Claude's own files; \`/logout\` in Claude signs out.
+\`$cmd --uninstall\` shows everything from \`installed.txt\` and removes what you tick: profiles, menu entry, Claude skills, the Python environment, the $pkgs packages it installed$vscode. Nothing that was there before. Your files stay unless you tick the Workspace folder; removed folders go to \`$(show "$ROOT")/Trash/\`. Claude's login, chat history and settings stay, because they are Claude's own files; \`/logout\` in Claude signs out.
 EOF
 }
 
@@ -2073,6 +2124,8 @@ main() {
     # Installed = has its profile. The saved choices may be from a run that stopped: they only preset the ticks.
     local chosen=""
     INSTALLED=$(normalize "$(manifest_lines profile | cut -f1 | { grep -vx setup_manager || true; } | paste -sd, -)")
+    # Workspaces Claude added later are not the script's languages: reruns leave them alone.
+    INSTALLED=$(tr ',' '\n' <<< "$INSTALLED" | while read -r key; do if [[ -n $key && -v "P_NAME[$key]" ]]; then echo "$key"; fi; done | paste -sd, -)
     if [[ -f $CONF ]]; then
         chosen=$(normalize "$(sed -n 's/^PROFILES=//p' "$CONF")")
         prev_bypass=$(sed -n 's/^BYPASS=//p' "$CONF")
@@ -2107,7 +2160,7 @@ Claude plan or API account; everything else works without it.)" \
 change files and run commands without asking. Untick to approve each action.
 
 Terminal log: Claude can read what you ran in VS Code's terminals. Anything shown there
-is saved, also passwords or keys printed on screen; logs are kept for about a day." \
+is saved, also passwords or keys printed on screen; a log unused for a day is deleted." \
                 --column="" --column=id --column="Option" --hide-column=2 --print-column=2 \
                 TRUE bypass "Claude Code in bypass mode" \
                 FALSE termlog "Terminal log" \
@@ -2187,7 +2240,7 @@ Claude: bypass mode $( ((BYPASS)) && echo on || echo off)"
     if [[ -n $GIT_NAME$GIT_EMAIL ]]; then summary+="
 Git: commits as ${GIT_NAME:-(no name)} <${GIT_EMAIL:-no email}>"; fi
     if ((TERMLOG)); then summary+="
-Terminal log: on (~/.terminal-logs, kept for about a day)"; fi
+Terminal log: on (~/.terminal-logs, a log unused for a day is deleted)"; fi
     say "$summary"
     ask "$summary" "Install" || cancelled
     write_conf

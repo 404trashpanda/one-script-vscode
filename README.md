@@ -71,7 +71,8 @@ Code/                      in Documents on Linux, in your home folder on Windows
   Workspace/
     CLAUDE.md              rules Claude follows in every workspace
     python/, cpp/, ...     scratch/ (a hello file to try), projects/, templates/, CLAUDE.md (the language's rules)
-    setup_manager/         README.md (the guide to your setup), what was installed, logs
+    setup_manager/         README.md (the guide to your setup), what was installed, logs, extras/ (optional
+                           add-ons Claude can build for you, such as a chat archive)
 ```
 
 ![The folders as Setup Manager shows them, with the Python rules for Claude (python/CLAUDE.md) open](screenshots/folders.png)
@@ -80,14 +81,16 @@ It installs programs with apt (switching on Ubuntu's `universe` source if needed
 VS Code profiles (your existing settings are backed up and your default profile stays as it is), the launcher, three
 Claude Code skills and PATH entries where needed, and marks the Workspace folder as trusted in VS Code. The new
 profiles have a tidier layout: no minimap, breadcrumbs, sticky scroll or Welcome tab, and the side bar's icons sit on
-top of it. It sends nothing about you.
+top of it. Claude Code keeps chats for about ten years instead of 30 days (`cleanupPeriodDays` in
+`~/.claude/settings.json`, unless you set it yourself). It sends nothing about you.
 
 ## More
 
 - Run the script again with `--add rust` to add a language or `--check` to test them again. `--help` lists all
   options (Windows: `-Add`, `-Check`, `-Help`).
 - To remove it, run the copy in `setup_manager/scripts/` with `--uninstall` (`-Uninstall`) and tick what goes. It
-  only touches what the setup installed, and removed folders go to `Code/Trash/`. Your Claude login stays.
+  only touches what the setup installed, and removed folders go to `Code/Trash/`. Your Claude login, chats and
+  settings stay.
 - Tested on Ubuntu and Windows 11 (virtual machines and one real laptop each) and Linux Mint; macOS only in a
   simulator. Details and known limitations: [TESTING.md](TESTING.md).
 
